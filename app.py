@@ -3,681 +3,575 @@
 import streamlit as st
 import networkx as nx
 import matplotlib.pyplot as plt
-import heapq
 import math
+import heapq
 import time
 
-# ==================================================
-# 1. PAGE CONFIGURATION
-# ==================================================
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
 
 st.set_page_config(
-    page_title="MediNav AI | Smart Hospital",
+    page_title="MediNav | Smart Hospital Navigation",
     page_icon="🏥",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# ==================================================
-# 2. PURPLE + LAVENDER WEBSITE THEME
-# ==================================================
+# ==========================================
+# PROFESSIONAL CSS THEME
+# ==========================================
 
 st.markdown("""
 <style>
 
 .stApp {
-    background-color: #F5F3FF;
+    background-color: #F4F7FA;
+    color: #263746;
 }
 
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #30245C, #49358A);
+    background-color: #EAF0F6;
+    border-right: 1px solid #DCE5ED;
 }
 
-[data-testid="stSidebar"] * {
-    color: white !important;
+h1, h2, h3 {
+    color: #24476B;
+    font-weight: 650;
 }
 
-.hero {
-    background: linear-gradient(120deg, #30245C, #7C3AED);
-    padding: 30px;
-    border-radius: 18px;
-    color: white;
-    margin-bottom: 22px;
+p, label {
+    color: #45596B;
 }
 
-.hero h1 {
-    color: white;
-    font-size: 38px;
-    margin-bottom: 5px;
-}
-
-.hero p {
-    color: #E9D5FF;
-}
-
-.metric-card {
-    background: white;
-    padding: 20px;
-    border-radius: 15px;
-    border: 1px solid #E9D5FF;
-    box-shadow: 0 3px 12px rgba(48,36,92,0.06);
-}
-
-.metric-number {
-    color: #7C3AED;
-    font-size: 30px;
-    font-weight: 800;
-}
-
-.metric-label {
-    color: #64748B;
-    font-size: 14px;
-}
-
-.room-card {
-    background: white;
-    padding: 17px;
-    border-radius: 14px;
-    border: 1px solid #E9D5FF;
-    margin-bottom: 10px;
-}
-
-.section-title {
-    color: #30245C;
-    font-size: 23px;
-    font-weight: 750;
-}
-
-div.stButton > button {
-    background: #7C3AED;
+.stButton > button {
+    background-color: #4A9B9A;
     color: white;
     border: none;
-    border-radius: 10px;
-    font-weight: 700;
-    min-height: 43px;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-weight: 600;
 }
 
-div.stButton > button:hover {
-    background: #5B21B6;
+.stButton > button:hover {
+    background-color: #367F7E;
     color: white;
 }
 
 [data-testid="stMetric"] {
-    background: white;
-    padding: 15px;
+    background-color: white;
+    padding: 18px;
     border-radius: 12px;
-    border: 1px solid #E9D5FF;
+    border: 1px solid #E1E8EF;
+}
+
+div[data-testid="stExpander"] {
+    background-color: white;
+    border-radius: 10px;
+    border: 1px solid #E1E8EF;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: white;
+    border-radius: 12px;
+}
+
+hr {
+    border-color: #DCE5ED;
+}
+
+.small-text {
+    color: #708090;
+    font-size: 14px;
+}
+
+.main-header {
+    background-color: #FFFFFF;
+    padding: 22px;
+    border-radius: 12px;
+    border: 1px solid #E1E8EF;
+    margin-bottom: 20px;
+}
+
+.status-open {
+    color: #26845B;
+    font-weight: bold;
+}
+
+.status-closed {
+    color: #C34E4E;
+    font-weight: bold;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 
-# ==================================================
-# 3. HOSPITAL ROOM DATABASE
-# ==================================================
+# ==========================================
+# HOSPITAL ROOM DATABASE
+# ==========================================
 
 ROOMS = {
     "Main Entrance": {
-        "code": "G-01",
         "department": "Entrance",
-        "purpose": "Main entrance for patients and visitors.",
         "floor": "Ground Floor",
-        "icon": "🚪",
-        "position": (0, 2)
+        "x": 0,
+        "y": 2
     },
 
     "Reception": {
-        "code": "G-02",
-        "department": "Patient Services",
-        "purpose": "Patient registration and information desk.",
+        "department": "Administration",
         "floor": "Ground Floor",
-        "icon": "🛎️",
-        "position": (2, 2)
+        "x": 2,
+        "y": 2
     },
 
     "Emergency": {
-        "code": "G-03",
-        "department": "Emergency Care",
-        "purpose": "Emergency medical assistance department.",
+        "department": "Emergency Department",
         "floor": "Ground Floor",
-        "icon": "🚑",
-        "position": (4, 4)
+        "x": 4,
+        "y": 4
     },
 
     "Triage": {
-        "code": "G-04",
-        "department": "Patient Assessment",
-        "purpose": "Initial patient assessment area.",
+        "department": "Emergency Department",
         "floor": "Ground Floor",
-        "icon": "🩺",
-        "position": (6, 4)
+        "x": 6,
+        "y": 4
     },
 
     "Laboratory": {
-        "code": "G-05",
-        "department": "Diagnostics",
-        "purpose": "Blood tests and laboratory investigations.",
+        "department": "Diagnostic Department",
         "floor": "Ground Floor",
-        "icon": "🧪",
-        "position": (4, 0)
+        "x": 4,
+        "y": 0
     },
 
     "Radiology": {
-        "code": "G-06",
-        "department": "Medical Imaging",
-        "purpose": "X-Ray and medical imaging department.",
+        "department": "Diagnostic Department",
         "floor": "Ground Floor",
-        "icon": "🩻",
-        "position": (6, 0)
+        "x": 6,
+        "y": 0
     },
 
     "Pharmacy": {
-        "code": "G-07",
-        "department": "Medicines",
-        "purpose": "Medicines and prescription services.",
+        "department": "Medical Store",
         "floor": "Ground Floor",
-        "icon": "💊",
-        "position": (2, 0)
+        "x": 2,
+        "y": 0
     },
 
     "Cardiology Ward": {
-        "code": "G-08",
-        "department": "Specialist Care",
-        "purpose": "Heart care and specialist services.",
+        "department": "Cardiology",
         "floor": "Ground Floor",
-        "icon": "❤️",
-        "position": (8, 2)
+        "x": 8,
+        "y": 2
     },
 
     "Surgery": {
-        "code": "G-09",
-        "department": "Surgical Services",
-        "purpose": "Surgical and operation services.",
+        "department": "Surgical Department",
         "floor": "Ground Floor",
-        "icon": "🏥",
-        "position": (8, 0)
+        "x": 8,
+        "y": 0
     },
 
     "ICU": {
-        "code": "G-10",
         "department": "Critical Care",
-        "purpose": "Intensive care unit.",
         "floor": "Ground Floor",
-        "icon": "🛏️",
-        "position": (10, 2)
+        "x": 10,
+        "y": 2
     }
 }
 
 
-# ==================================================
-# 4. CORRIDOR DATABASE
-# ==================================================
+# ==========================================
+# CORRIDOR DATABASE
+# ==========================================
 
 CORRIDORS = [
-    {
-        "id": "C-01",
-        "from": "Main Entrance",
-        "to": "Reception",
-        "default": "OPEN",
-        "reason": ""
-    },
+    ("C-01", "Main Entrance", "Reception", 2),
+    ("C-02", "Reception", "Emergency", 3),
+    ("C-03", "Emergency", "Triage", 2),
+    ("C-04", "Reception", "Pharmacy", 2),
+    ("C-05", "Pharmacy", "Laboratory", 2),
 
-    {
-        "id": "C-02",
-        "from": "Reception",
-        "to": "Emergency",
-        "default": "OPEN",
-        "reason": ""
-    },
+    # This corridor is initially closed
+    ("C-06", "Laboratory", "Radiology", 2),
 
-    {
-        "id": "C-03",
-        "from": "Reception",
-        "to": "Pharmacy",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-04",
-        "from": "Emergency",
-        "to": "Triage",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-05",
-        "from": "Pharmacy",
-        "to": "Laboratory",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-06",
-        "from": "Laboratory",
-        "to": "Radiology",
-        "default": "CLOSED",
-        "reason": "Maintenance work"
-    },
-
-    {
-        "id": "C-07",
-        "from": "Triage",
-        "to": "Radiology",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-08",
-        "from": "Radiology",
-        "to": "Cardiology Ward",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-09",
-        "from": "Laboratory",
-        "to": "Surgery",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-10",
-        "from": "Surgery",
-        "to": "Cardiology Ward",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-11",
-        "from": "Cardiology Ward",
-        "to": "ICU",
-        "default": "OPEN",
-        "reason": ""
-    },
-
-    {
-        "id": "C-12",
-        "from": "Surgery",
-        "to": "ICU",
-        "default": "OPEN",
-        "reason": ""
-    }
+    ("C-07", "Triage", "Cardiology Ward", 3),
+    ("C-08", "Radiology", "Cardiology Ward", 3),
+    ("C-09", "Laboratory", "Surgery", 4),
+    ("C-10", "Surgery", "Cardiology Ward", 2),
+    ("C-11", "Cardiology Ward", "ICU", 2),
+    ("C-12", "Surgery", "ICU", 3)
 ]
 
 
-# ==================================================
-# 5. SESSION STATE
-# ==================================================
+# ==========================================
+# SESSION STATE
+# ==========================================
 
 if "corridor_status" not in st.session_state:
 
     st.session_state.corridor_status = {
-        c["id"]: c["default"]
-        for c in CORRIDORS
+        corridor[0]: (
+            "CLOSED" if corridor[0] == "C-06" else "OPEN"
+        )
+        for corridor in CORRIDORS
     }
 
 if "corridor_reason" not in st.session_state:
 
     st.session_state.corridor_reason = {
-        c["id"]: c["reason"]
-        for c in CORRIDORS
+        corridor[0]: (
+            "Maintenance work"
+            if corridor[0] == "C-06"
+            else "No reported issue"
+        )
+        for corridor in CORRIDORS
     }
 
 if "last_route" not in st.session_state:
     st.session_state.last_route = None
 
 
-# ==================================================
-# 6. DISTANCE CALCULATION
-# ==================================================
+# ==========================================
+# DISTANCE CALCULATION
+# ==========================================
 
-def calculate_distance(room1, room2):
+def euclidean_distance(room1, room2):
 
-    x1, y1 = ROOMS[room1]["position"]
-    x2, y2 = ROOMS[room2]["position"]
+    x1 = ROOMS[room1]["x"]
+    y1 = ROOMS[room1]["y"]
+
+    x2 = ROOMS[room2]["x"]
+    y2 = ROOMS[room2]["y"]
 
     return math.sqrt(
-        (x2 - x1) ** 2 + (y2 - y1) ** 2
+        (x2 - x1) ** 2 +
+        (y2 - y1) ** 2
     )
 
 
-# ==================================================
-# 7. BUILD GRAPH
-# ==================================================
+# ==========================================
+# BUILD HOSPITAL GRAPH
+# ==========================================
 
 def build_hospital_graph():
 
     graph = nx.Graph()
 
-    # Add all hospital rooms as nodes
+    # Add all hospital rooms
     for room in ROOMS:
         graph.add_node(room)
 
-    # Add only OPEN corridors
+    # Only add OPEN corridors
     for corridor in CORRIDORS:
 
-        status = st.session_state.corridor_status[
-            corridor["id"]
-        ]
+        corridor_id, room1, room2, weight = corridor
 
-        if status == "OPEN":
-
-            a = corridor["from"]
-            b = corridor["to"]
+        if st.session_state.corridor_status[corridor_id] == "OPEN":
 
             graph.add_edge(
-                a,
-                b,
-                weight=calculate_distance(a, b),
-                corridor_id=corridor["id"]
+                room1,
+                room2,
+                weight=weight,
+                corridor_id=corridor_id
             )
 
     return graph
 
 
-# ==================================================
-# 8. A* SEARCH ALGORITHM
-# ==================================================
+# ==========================================
+# A* SEARCH ALGORITHM
+# ==========================================
 
 def a_star_search(graph, start, goal):
 
-    start_time = time.perf_counter()
+    if start not in graph or goal not in graph:
+        return None, float("inf"), 0
 
-    queue = [(0, 0, start)]
+    priority_queue = []
 
-    g_score = {start: 0}
+    heapq.heappush(
+        priority_queue,
+        (0, start)
+    )
+
+    g_score = {room: float("inf") for room in graph.nodes}
+    g_score[start] = 0
+
     parent = {}
 
-    visited = set()
     expanded = 0
 
-    while queue:
+    while priority_queue:
 
-        f_score, current_cost, current = heapq.heappop(queue)
+        current_cost, current = heapq.heappop(priority_queue)
 
-        if current in visited:
+        if current_cost > g_score[current]:
             continue
 
-        visited.add(current)
         expanded += 1
 
         if current == goal:
 
-            elapsed = time.perf_counter() - start_time
+            path = [goal]
 
-            return (
-                reconstruct_path(parent, goal),
-                current_cost,
-                expanded,
-                elapsed
-            )
+            while path[-1] != start:
+                path.append(parent[path[-1]])
+
+            path.reverse()
+
+            return path, g_score[goal], expanded
 
         for neighbor in graph.neighbors(current):
 
-            edge_cost = graph[current][neighbor]["weight"]
+            edge_weight = graph[current][neighbor]["weight"]
 
-            new_cost = current_cost + edge_cost
+            new_cost = g_score[current] + edge_weight
 
-            if new_cost < g_score.get(
-                neighbor, float("inf")
-            ):
+            if new_cost < g_score[neighbor]:
 
                 g_score[neighbor] = new_cost
                 parent[neighbor] = current
 
-                heuristic = calculate_distance(
-                    neighbor, goal
+                heuristic = euclidean_distance(
+                    neighbor,
+                    goal
                 )
 
-                priority = new_cost + heuristic
+                f_score = new_cost + heuristic
 
                 heapq.heappush(
-                    queue,
-                    (priority, new_cost, neighbor)
+                    priority_queue,
+                    (f_score, neighbor)
                 )
 
-    elapsed = time.perf_counter() - start_time
-
-    return None, float("inf"), expanded, elapsed
+    return None, float("inf"), expanded
 
 
-# ==================================================
-# 9. DIJKSTRA ALGORITHM
-# ==================================================
+# ==========================================
+# DIJKSTRA SEARCH ALGORITHM
+# ==========================================
 
 def dijkstra_search(graph, start, goal):
 
-    start_time = time.perf_counter()
-
-    queue = [(0, start)]
+    if start not in graph or goal not in graph:
+        return None, float("inf"), 0
 
     distances = {
-        node: float("inf")
-        for node in graph.nodes
+        room: float("inf")
+        for room in graph.nodes
     }
 
     distances[start] = 0
 
     parent = {}
-    visited = set()
+
+    priority_queue = [(0, start)]
+
     expanded = 0
 
-    while queue:
+    while priority_queue:
 
-        current_cost, current = heapq.heappop(queue)
+        current_distance, current = heapq.heappop(
+            priority_queue
+        )
 
-        if current in visited:
+        if current_distance > distances[current]:
             continue
 
-        visited.add(current)
         expanded += 1
 
         if current == goal:
 
-            elapsed = time.perf_counter() - start_time
+            path = [goal]
 
-            return (
-                reconstruct_path(parent, goal),
-                current_cost,
-                expanded,
-                elapsed
-            )
+            while path[-1] != start:
+                path.append(parent[path[-1]])
+
+            path.reverse()
+
+            return path, distances[goal], expanded
 
         for neighbor in graph.neighbors(current):
 
-            edge_cost = graph[current][neighbor]["weight"]
+            weight = graph[current][neighbor]["weight"]
 
-            new_cost = current_cost + edge_cost
+            new_distance = current_distance + weight
 
-            if new_cost < distances[neighbor]:
+            if new_distance < distances[neighbor]:
 
-                distances[neighbor] = new_cost
+                distances[neighbor] = new_distance
                 parent[neighbor] = current
 
                 heapq.heappush(
-                    queue,
-                    (new_cost, neighbor)
+                    priority_queue,
+                    (new_distance, neighbor)
                 )
 
-    elapsed = time.perf_counter() - start_time
-
-    return None, float("inf"), expanded, elapsed
+    return None, float("inf"), expanded
 
 
-# ==================================================
-# 10. PATH RECONSTRUCTION
-# ==================================================
-
-def reconstruct_path(parent, goal):
-
-    path = [goal]
-
-    while goal in parent:
-
-        goal = parent[goal]
-        path.append(goal)
-
-    path.reverse()
-
-    return path
-
-
-# ==================================================
-# 11. HOSPITAL MAP
-# ==================================================
+# ==========================================
+# HOSPITAL MAP VISUALIZATION
+# ==========================================
 
 def draw_hospital_map(graph, selected_path=None):
 
-    fig, ax = plt.subplots(figsize=(13, 7))
+    fig, ax = plt.subplots(figsize=(13, 6))
 
-    positions = {
-        name: details["position"]
-        for name, details in ROOMS.items()
-    }
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
 
-    # Draw all corridors
+    selected_path = selected_path or []
+
+    # Draw corridors
     for corridor in CORRIDORS:
 
-        a = corridor["from"]
-        b = corridor["to"]
+        corridor_id, room1, room2, weight = corridor
 
-        x1, y1 = positions[a]
-        x2, y2 = positions[b]
+        x1 = ROOMS[room1]["x"]
+        y1 = ROOMS[room1]["y"]
 
-        status = st.session_state.corridor_status[
-            corridor["id"]
-        ]
+        x2 = ROOMS[room2]["x"]
+        y2 = ROOMS[room2]["y"]
 
-        if status == "CLOSED":
+        is_open = (
+            st.session_state.corridor_status[corridor_id]
+            == "OPEN"
+        )
 
-            ax.plot(
-                [x1, x2],
-                [y1, y2],
-                color="#DC2626",
-                linewidth=3,
-                linestyle="--",
-                zorder=1
-            )
+        is_selected = (
+            len(selected_path) > 1
+            and room1 in selected_path
+            and room2 in selected_path
+            and abs(
+                selected_path.index(room1)
+                - selected_path.index(room2)
+            ) == 1
+        )
 
-            mid_x = (x1 + x2) / 2
-            mid_y = (y1 + y2) / 2
+        if is_selected:
 
-            ax.text(
-                mid_x,
-                mid_y + 0.18,
-                "CLOSED",
-                color="#DC2626",
-                fontsize=8,
-                fontweight="bold",
-                ha="center"
-            )
+            color = "#269B68"
+            linewidth = 4
+            linestyle = "-"
+
+        elif is_open:
+
+            color = "#91A9BC"
+            linewidth = 2.5
+            linestyle = "-"
 
         else:
 
-            ax.plot(
-                [x1, x2],
-                [y1, y2],
-                color="#A78BFA",
-                linewidth=2.5,
-                zorder=1
-            )
+            color = "#D65B5B"
+            linewidth = 3
+            linestyle = "--"
 
-    # Highlight selected route
-    if selected_path:
+        ax.plot(
+            [x1, x2],
+            [y1, y2],
+            color=color,
+            linewidth=linewidth,
+            linestyle=linestyle,
+            zorder=1
+        )
 
-        for i in range(len(selected_path) - 1):
+        mid_x = (x1 + x2) / 2
+        mid_y = (y1 + y2) / 2
 
-            a = selected_path[i]
-            b = selected_path[i + 1]
+        label = (
+            "OPEN"
+            if is_open
+            else "CLOSED"
+        )
 
-            x1, y1 = positions[a]
-            x2, y2 = positions[b]
+        ax.text(
+            mid_x,
+            mid_y + 0.18,
+            f"{corridor_id}\n{label}",
+            fontsize=7,
+            ha="center",
+            color="#263746",
+            bbox=dict(
+                facecolor="white",
+                edgecolor="#DCE5ED",
+                boxstyle="round,pad=0.25"
+            ),
+            zorder=3
+        )
 
-            ax.plot(
-                [x1, x2],
-                [y1, y2],
-                color="#16A34A",
-                linewidth=5,
-                zorder=2
-            )
+    # Draw rooms
+    for room, details in ROOMS.items():
 
-    # Draw room nodes
-    for name, details in ROOMS.items():
+        x = details["x"]
+        y = details["y"]
 
-        x, y = details["position"]
+        if room in selected_path:
+            room_color = "#269B68"
+        else:
+            room_color = "#315F86"
 
         ax.scatter(
             x,
             y,
-            s=1700,
-            color="#EDE9FE",
-            edgecolors="#7C3AED",
-            linewidths=2.5,
-            zorder=3
+            s=700,
+            color=room_color,
+            edgecolors="white",
+            linewidths=2,
+            zorder=4
         )
 
         ax.text(
             x,
-            y,
-            name,
-            ha="center",
-            va="center",
+            y - 0.38,
+            room,
             fontsize=8,
+            ha="center",
             fontweight="bold",
-            color="#30245C",
-            zorder=4
+            color="#263746",
+            zorder=5
         )
 
     ax.set_title(
-        "MEDINAV | HOSPITAL FLOOR PLAN",
-        fontsize=16,
+        "MediNav - Hospital Floor Plan",
+        fontsize=15,
+        color="#24476B",
         fontweight="bold",
-        color="#30245C"
+        pad=20
     )
 
+    ax.set_xlim(-1, 11)
+    ax.set_ylim(-1.2, 5.5)
+
     ax.axis("off")
-    ax.set_aspect("equal")
+
+    plt.tight_layout()
 
     return fig
 
 
-# ==================================================
-# 12. HEADER
-# ==================================================
+# ==========================================
+# PAGE HEADER
+# ==========================================
 
-st.markdown("""
-<div class="hero">
-    <h1>🏥 MediNav AI</h1>
-    <h3 style="color:white;">Smart Hospital Navigation System</h3>
-    <p>
-        Intelligent room mapping, corridor monitoring
-        and AI-powered route planning.
-    </p>
-</div>
-""", unsafe_allow_html=True)
+st.sidebar.markdown("## 🏥 MediNav")
 
+st.sidebar.caption(
+    "Smart Hospital Navigation System"
+)
 
-# ==================================================
-# 13. SIDEBAR
-# ==================================================
-
-st.sidebar.markdown("## 🏥 MEDINAV AI")
-st.sidebar.caption("Hospital Navigation Platform")
+st.sidebar.divider()
 
 page = st.sidebar.radio(
-    "MAIN MENU",
+    "NAVIGATION MENU",
     [
         "Dashboard",
-        "Hospital Floor Map",
         "Find a Route",
+        "Hospital Floor Map",
         "Room Directory",
         "Corridor Monitoring",
         "AI Algorithm Lab",
@@ -687,151 +581,154 @@ page = st.sidebar.radio(
 
 st.sidebar.divider()
 
-st.sidebar.success("Navigation Engine Ready")
+st.sidebar.info(
+    "AI232 | Introduction to Artificial Intelligence"
+)
 
 st.sidebar.caption(
-    "Purple Theme | A* Search | Dijkstra"
+    "Powered by A* Search and Dijkstra Algorithm"
 )
 
 
-# ==================================================
-# 14. CURRENT GRAPH AND STATISTICS
-# ==================================================
-
-graph = build_hospital_graph()
-
-total_rooms = len(ROOMS)
-total_corridors = len(CORRIDORS)
-
-open_corridors = sum(
-    1 for c in CORRIDORS
-    if st.session_state.corridor_status[c["id"]] == "OPEN"
-)
-
-closed_corridors = total_corridors - open_corridors
-
-
-# ==================================================
-# 15. DASHBOARD
-# ==================================================
+# ==========================================
+# DASHBOARD
+# ==========================================
 
 if page == "Dashboard":
 
     st.markdown(
-        '<div class="section-title">Dashboard Overview</div>',
+        "<div class='main-header'>"
+        "<h1>🏥 MediNav Dashboard</h1>"
+        "<p>Smart Hospital Navigation and Route Management System</p>"
+        "</div>",
         unsafe_allow_html=True
     )
 
-    st.write(
-        "Welcome to MediNav. Monitor hospital rooms, "
-        "corridors and available navigation routes."
+    total_rooms = len(ROOMS)
+    total_corridors = len(CORRIDORS)
+
+    open_corridors = sum(
+        1 for status in st.session_state.corridor_status.values()
+        if status == "OPEN"
     )
 
-    c1, c2, c3, c4 = st.columns(4)
+    closed_corridors = total_corridors - open_corridors
 
-    with c1:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-number">{total_rooms}</div>
-            <div class="metric-label">Hospital Rooms</div>
-        </div>
-        """, unsafe_allow_html=True)
+    col1, col2, col3, col4 = st.columns(4)
 
-    with c2:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-number">{total_corridors}</div>
-            <div class="metric-label">Total Corridors</div>
-        </div>
-        """, unsafe_allow_html=True)
+    col1.metric(
+        "Total Rooms",
+        total_rooms
+    )
 
-    with c3:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-number">{open_corridors}</div>
-            <div class="metric-label">Open Corridors</div>
-        </div>
-        """, unsafe_allow_html=True)
+    col2.metric(
+        "Total Corridors",
+        total_corridors
+    )
 
-    with c4:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-number">{closed_corridors}</div>
-            <div class="metric-label">Closed Corridors</div>
-        </div>
-        """, unsafe_allow_html=True)
+    col3.metric(
+        "Open Corridors",
+        open_corridors
+    )
 
-    st.write("")
+    col4.metric(
+        "Closed Corridors",
+        closed_corridors
+    )
 
-    st.markdown("### 🗺️ Hospital Floor Map")
+    st.divider()
 
-    st.pyplot(draw_hospital_map(graph), use_container_width=True)
+    left, right = st.columns([2, 1])
 
-    st.markdown("### 🚨 Corridor Alerts")
+    with left:
 
-    for corridor in CORRIDORS:
+        st.subheader("Hospital Floor Overview")
 
-        status = st.session_state.corridor_status[
-            corridor["id"]
-        ]
+        graph = build_hospital_graph()
 
-        if status == "CLOSED":
+        st.pyplot(
+            draw_hospital_map(graph),
+            use_container_width=True
+        )
 
-            st.error(
-                f"{corridor['id']} | "
-                f"{corridor['from']} → {corridor['to']} | "
-                f"REJECTED | "
-                f"{st.session_state.corridor_reason[corridor['id']]}"
-            )
+    with right:
+
+        st.subheader("System Alerts")
+
+        if closed_corridors > 0:
+
+            for corridor in CORRIDORS:
+
+                corridor_id = corridor[0]
+
+                if (
+                    st.session_state.corridor_status[corridor_id]
+                    == "CLOSED"
+                ):
+
+                    st.error(
+                        f"{corridor_id} is CLOSED"
+                    )
+
+                    st.caption(
+                        st.session_state.corridor_reason[corridor_id]
+                    )
 
         else:
 
             st.success(
-                f"{corridor['id']} | "
-                f"{corridor['from']} → {corridor['to']} | OPEN"
+                "All corridors are currently open."
             )
 
+        st.subheader("Quick Navigation")
 
-# ==================================================
-# 16. HOSPITAL FLOOR MAP
-# ==================================================
+        if st.button(
+            "Find Hospital Route",
+            use_container_width=True
+        ):
 
-elif page == "Hospital Floor Map":
+            st.session_state["route_page_requested"] = True
+            st.rerun()
 
-    st.subheader("🗺️ Hospital Ground Floor")
+    st.divider()
 
-    st.write(
-        "Blue-purple nodes represent rooms. "
-        "Lines represent corridors connecting those rooms."
-    )
+    st.subheader("How MediNav Works")
 
-    st.pyplot(draw_hospital_map(graph), use_container_width=True)
+    a, b, c = st.columns(3)
 
-    st.markdown("""
-    **Map Legend**
+    with a:
+        st.markdown("### 🗺️")
+        st.markdown("**Hospital Mapping**")
+        st.caption(
+            "Rooms and corridors are represented as a graph."
+        )
 
-    - 🟣 Purple nodes: Hospital rooms
-    - Light purple lines: Open corridors
-    - 🔴 Red dashed lines: Closed corridors
-    - 🟢 Green lines: Selected route
-    """)
+    with b:
+        st.markdown("### 🧠")
+        st.markdown("**AI Search Algorithms**")
+        st.caption(
+            "A* and Dijkstra find routes between hospital rooms."
+        )
 
-    st.info(
-        "The map is an illustrative sample floor plan."
-    )
+    with c:
+        st.markdown("### 🚧")
+        st.markdown("**Obstacle Handling**")
+        st.caption(
+            "Closed corridors are excluded from route planning."
+        )
 
 
-# ==================================================
-# 17. FIND A ROUTE
-# ==================================================
+# ==========================================
+# FIND A ROUTE
+# ==========================================
 
 elif page == "Find a Route":
 
-    st.subheader("📍 AI Route Planner")
+    st.title("🧭 Find the Best Hospital Route")
 
     st.write(
-        "Select a starting room and destination. "
-        "The system will automatically avoid closed corridors."
+        "Select your current location and destination. "
+        "MediNav will calculate a route using the selected algorithm."
     )
 
     col1, col2 = st.columns(2)
@@ -840,7 +737,430 @@ elif page == "Find a Route":
 
         start = st.selectbox(
             "Starting Room",
-            list(ROOMS.keys())
+            list(ROOMS.keys()),
+            index=0
+        )
+
+    with col2:
+
+        destination = st.selectbox(
+            "Destination Room",
+            list(ROOMS.keys()),
+            index=5
+        )
+
+    algorithm = st.selectbox(
+        "Select Search Algorithm",
+        ["A* Search", "Dijkstra"]
+    )
+
+    if st.button(
+        "Find Best Route",
+        use_container_width=True
+    ):
+
+        if start == destination:
+
+            st.warning(
+                "Starting room and destination cannot be the same."
+            )
+
+        else:
+
+            graph = build_hospital_graph()
+
+            start_time = time.perf_counter()
+
+            if algorithm == "A* Search":
+
+                path, distance, expanded = a_star_search(
+                    graph,
+                    start,
+                    destination
+                )
+
+            else:
+
+                path, distance, expanded = dijkstra_search(
+                    graph,
+                    start,
+                    destination
+                )
+
+            execution_time = (
+                time.perf_counter() - start_time
+            ) * 1000
+
+            if path:
+
+                st.session_state.last_route = {
+                    "path": path,
+                    "distance": distance,
+                    "algorithm": algorithm
+                }
+
+                st.success(
+                    "A valid route has been found!"
+                )
+
+                m1, m2, m3 = st.columns(3)
+
+                m1.metric(
+                    "Total Distance",
+                    f"{distance:.2f} units"
+                )
+
+                m2.metric(
+                    "Rooms Visited",
+                    len(path)
+                )
+
+                m3.metric(
+                    "Expanded Nodes",
+                    expanded
+                )
+
+                st.subheader("Recommended Route")
+
+                route_text = " ➜ ".join(path)
+
+                st.markdown(
+                    f"### {route_text}"
+                )
+
+                st.caption(
+                    f"Algorithm: {algorithm} | "
+                    f"Execution Time: {execution_time:.4f} ms"
+                )
+
+                st.subheader("Route Visualization")
+
+                st.pyplot(
+                    draw_hospital_map(
+                        graph,
+                        path
+                    ),
+                    use_container_width=True
+                )
+
+                st.subheader("Step-by-Step Directions")
+
+                for i, room in enumerate(path):
+
+                    if i == 0:
+
+                        st.info(
+                            f"Start from {room}"
+                        )
+
+                    elif i == len(path) - 1:
+
+                        st.success(
+                            f"Destination reached: {room}"
+                        )
+
+                    else:
+
+                        previous_room = path[i - 1]
+
+                        corridor_id = graph[
+                            previous_room
+                        ][room]["corridor_id"]
+
+                        st.write(
+                            f"Step {i}: Move from "
+                            f"{previous_room} to {room} "
+                            f"through {corridor_id}."
+                        )
+
+                st.subheader("Closed Corridor Validation")
+
+                closed_found = False
+
+                for corridor in CORRIDORS:
+
+                    corridor_id, room1, room2, weight = corridor
+
+                    if (
+                        st.session_state.corridor_status[corridor_id]
+                        == "CLOSED"
+                    ):
+
+                        closed_found = True
+
+                        st.error(
+                            f"{corridor_id}: {room1} ↔ {room2} "
+                            f"REJECTED — "
+                            f"{st.session_state.corridor_reason[corridor_id]}"
+                        )
+
+                if not closed_found:
+
+                    st.success(
+                        "No closed corridors are currently reported."
+                    )
+
+            else:
+
+                st.error(
+                    "No available route exists between these rooms."
+                )
+
+                st.warning(
+                    "Some corridors may be closed. "
+                    "Check Corridor Monitoring."
+                )
+
+
+# ==========================================
+# HOSPITAL FLOOR MAP
+# ==========================================
+
+elif page == "Hospital Floor Map":
+
+    st.title("🗺️ Hospital Floor Map")
+
+    st.write(
+        "Visual representation of hospital rooms and connected corridors."
+    )
+
+    graph = build_hospital_graph()
+
+    st.pyplot(
+        draw_hospital_map(graph),
+        use_container_width=True
+    )
+
+    st.subheader("Map Legend")
+
+    l1, l2, l3 = st.columns(3)
+
+    l1.markdown("🟦 **Hospital Room**")
+    l2.markdown("🟩 **Selected Route**")
+    l3.markdown("🟥 **Closed Corridor**")
+
+    st.info(
+        "Green lines show a selected route. "
+        "Red dashed lines represent closed corridors. "
+        "Blue-grey lines represent open corridors."
+    )
+
+
+# ==========================================
+# ROOM DIRECTORY
+# ==========================================
+
+elif page == "Room Directory":
+
+    st.title("🚪 Hospital Room Directory")
+
+    st.write(
+        "Search hospital rooms and view their departments."
+    )
+
+    search = st.text_input(
+        "Search Room or Department"
+    )
+
+    department_filter = st.selectbox(
+        "Filter by Department",
+        ["All"] + sorted(
+            set(
+                details["department"]
+                for details in ROOMS.values()
+            )
+        )
+    )
+
+    st.divider()
+
+    for room, details in ROOMS.items():
+
+        matches_search = (
+            search.lower() in room.lower()
+            or search.lower() in details["department"].lower()
+        )
+
+        matches_department = (
+            department_filter == "All"
+            or details["department"] == department_filter
+        )
+
+        if matches_search and matches_department:
+
+            with st.container(border=True):
+
+                col1, col2 = st.columns([2, 1])
+
+                with col1:
+
+                    st.subheader(room)
+
+                    st.caption(
+                        details["department"]
+                    )
+
+                with col2:
+
+                    st.write(
+                        f"**Floor:** {details['floor']}"
+                    )
+
+
+# ==========================================
+# CORRIDOR MONITORING
+# ==========================================
+
+elif page == "Corridor Monitoring":
+
+    st.title("🚧 Corridor Monitoring System")
+
+    st.write(
+        "Monitor corridor availability and simulate maintenance updates."
+    )
+
+    open_count = sum(
+        1 for status in st.session_state.corridor_status.values()
+        if status == "OPEN"
+    )
+
+    closed_count = len(CORRIDORS) - open_count
+
+    c1, c2 = st.columns(2)
+
+    c1.metric(
+        "Open Corridors",
+        open_count
+    )
+
+    c2.metric(
+        "Closed Corridors",
+        closed_count
+    )
+
+    st.divider()
+
+    st.subheader("Manage Corridor Status")
+
+    for corridor in CORRIDORS:
+
+        corridor_id, room1, room2, weight = corridor
+
+        with st.expander(
+            f"{corridor_id}: {room1} ↔ {room2}"
+        ):
+
+            current_status = st.session_state.corridor_status[
+                corridor_id
+            ]
+
+            status_options = ["OPEN", "CLOSED"]
+
+            selected_status = st.selectbox(
+                "Corridor Status",
+                status_options,
+                index=status_options.index(current_status),
+                key=f"status_{corridor_id}"
+            )
+
+            reason = st.text_input(
+                "Reason / Maintenance Information",
+                value=st.session_state.corridor_reason[
+                    corridor_id
+                ],
+                key=f"reason_{corridor_id}"
+            )
+
+            if st.button(
+                f"Update {corridor_id}",
+                key=f"update_{corridor_id}"
+            ):
+
+                st.session_state.corridor_status[
+                    corridor_id
+                ] = selected_status
+
+                st.session_state.corridor_reason[
+                    corridor_id
+                ] = reason
+
+                st.success(
+                    f"{corridor_id} updated successfully."
+                )
+
+                st.rerun()
+
+            if current_status == "OPEN":
+
+                st.success("Current Status: OPEN")
+
+            else:
+
+                st.error("Current Status: CLOSED")
+
+                st.caption(
+                    st.session_state.corridor_reason[corridor_id]
+                )
+
+    st.divider()
+
+    if st.button(
+        "Reset All Corridors to Default",
+        use_container_width=True
+    ):
+
+        for corridor in CORRIDORS:
+
+            corridor_id = corridor[0]
+
+            if corridor_id == "C-06":
+
+                st.session_state.corridor_status[
+                    corridor_id
+                ] = "CLOSED"
+
+                st.session_state.corridor_reason[
+                    corridor_id
+                ] = "Maintenance work"
+
+            else:
+
+                st.session_state.corridor_status[
+                    corridor_id
+                ] = "OPEN"
+
+                st.session_state.corridor_reason[
+                    corridor_id
+                ] = "No reported issue"
+
+        st.success(
+            "Corridor statuses have been reset."
+        )
+
+        st.rerun()
+
+
+# ==========================================
+# AI ALGORITHM LAB
+# ==========================================
+
+elif page == "AI Algorithm Lab":
+
+    st.title("🧠 AI Algorithm Laboratory")
+
+    st.write(
+        "Compare A* Search and Dijkstra on the same hospital graph."
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        start = st.selectbox(
+            "Start Room",
+            list(ROOMS.keys()),
+            index=0,
+            key="lab_start"
         )
 
     with col2:
@@ -848,465 +1168,205 @@ elif page == "Find a Route":
         goal = st.selectbox(
             "Destination Room",
             list(ROOMS.keys()),
-            index=2
+            index=5,
+            key="lab_goal"
         )
 
-    algorithm = st.selectbox(
-        "Choose AI Search Algorithm",
-        ["A* Search", "Dijkstra"]
-    )
-
-    if st.button("🔍 FIND AVAILABLE ROUTE", use_container_width=True):
+    if st.button(
+        "Compare Algorithms",
+        use_container_width=True
+    ):
 
         if start == goal:
 
             st.warning(
-                "Starting room and destination are the same."
+                "Select two different rooms."
             )
 
         else:
 
-            if algorithm == "A* Search":
+            graph = build_hospital_graph()
 
-                path, cost, expanded, elapsed = a_star_search(
-                    graph, start, goal
-                )
+            start_time = time.perf_counter()
 
-            else:
+            a_path, a_distance, a_expanded = a_star_search(
+                graph,
+                start,
+                goal
+            )
 
-                path, cost, expanded, elapsed = dijkstra_search(
-                    graph, start, goal
-                )
+            a_time = (
+                time.perf_counter() - start_time
+            ) * 1000
 
-            if path:
+            start_time = time.perf_counter()
 
-                st.session_state.last_route = path
+            d_path, d_distance, d_expanded = dijkstra_search(
+                graph,
+                start,
+                goal
+            )
 
-                st.success("Alternative available route found!")
+            d_time = (
+                time.perf_counter() - start_time
+            ) * 1000
 
-                c1, c2, c3 = st.columns(3)
+            st.subheader("Algorithm Comparison")
 
-                c1.metric(
-                    "Total Distance",
-                    f"{cost:.2f} units"
-                )
+            st.write(
+                "Both algorithms use the same available hospital corridors."
+            )
 
-                c2.metric(
-                    "Expanded Rooms",
-                    expanded
-                )
-
-                c3.metric(
-                    "Execution Time",
-                    f"{elapsed:.6f} sec"
-                )
-
-                st.markdown("### 🟢 Selected Route")
-
-                st.markdown(
-                    " ** ➜ ** ".join(path)
-                )
-
-                st.markdown("### 🚦 Closed Corridor Validation")
-
-                closed_list = [
-                    c for c in CORRIDORS
-                    if st.session_state.corridor_status[c["id"]] == "CLOSED"
-                ]
-
-                if closed_list:
-
-                    for corridor in closed_list:
-
-                        st.error(
-                            f"REJECTED: {corridor['from']} → "
-                            f"{corridor['to']} | "
-                            f"{corridor['id']} | "
-                            f"{st.session_state.corridor_reason[corridor['id']]}"
-                        )
-
-                    st.info(
-                        "Closed corridors were excluded from the "
-                        "navigation graph before route calculation."
-                    )
-
-                else:
-
-                    st.success("All configured corridors are open.")
-
-                st.markdown("### 🧭 Route Instructions")
-
-                for i, room in enumerate(path):
-
-                    if i == 0:
-
-                        st.write(
-                            f"🟢 Step {i+1}: Start at **{room}**"
-                        )
-
-                    elif i == len(path) - 1:
-
-                        st.write(
-                            f"🏁 Step {i+1}: Destination reached — **{room}**"
-                        )
-
-                    else:
-
-                        st.write(
-                            f"➡️ Step {i+1}: Continue to **{room}**"
-                        )
-
-                st.markdown("### 🗺️ Route Visualization")
-
-                st.pyplot(
-                    draw_hospital_map(graph, path),
-                    use_container_width=True
-                )
-
-            else:
-
-                st.session_state.last_route = None
+            if a_path is None or d_path is None:
 
                 st.error(
-                    "NO AVAILABLE ROUTE! "
-                    "The destination cannot be reached through "
-                    "the currently open corridors."
+                    "No route could be found using the available corridors."
                 )
 
-
-# ==================================================
-# 18. ROOM DIRECTORY
-# ==================================================
-
-elif page == "Room Directory":
-
-    st.subheader("🏢 Hospital Room Directory")
-
-    search = st.text_input(
-        "Search room or department"
-    )
-
-    department_list = sorted(set(
-        room["department"]
-        for room in ROOMS.values()
-    ))
-
-    selected_department = st.selectbox(
-        "Filter Department",
-        ["All Departments"] + department_list
-    )
-
-    for name, details in ROOMS.items():
-
-        search_match = (
-            search.lower() in name.lower()
-            or search.lower() in details["department"].lower()
-        )
-
-        department_match = (
-            selected_department == "All Departments"
-            or details["department"] == selected_department
-        )
-
-        if search_match and department_match:
-
-            with st.expander(
-                f"{details['icon']} {name} | {details['code']}"
-            ):
-
-                st.write(
-                    f"**Department:** {details['department']}"
-                )
-
-                st.write(
-                    f"**Purpose:** {details['purpose']}"
-                )
-
-                st.write(
-                    f"**Floor:** {details['floor']}"
-                )
-
-                st.write(
-                    f"**Room Code:** {details['code']}"
-                )
-
-
-# ==================================================
-# 19. CORRIDOR MONITORING
-# ==================================================
-
-elif page == "Corridor Monitoring":
-
-    st.subheader("🚦 Corridor Monitoring Center")
-
-    st.write(
-        "View corridor availability and simulate maintenance "
-        "status changes using the demonstration controls."
-    )
-
-    for corridor in CORRIDORS:
-
-        corridor_id = corridor["id"]
-
-        status = st.session_state.corridor_status[corridor_id]
-
-        with st.container(border=True):
-
-            col1, col2 = st.columns([3, 1])
-
-            with col1:
-
-                st.markdown(
-                    f"**{corridor_id} | "
-                    f"{corridor['from']} ↔ {corridor['to']}**"
-                )
-
-                if status == "CLOSED":
-
-                    st.error(
-                        "This corridor is excluded from route planning."
-                    )
-
-                    st.caption(
-                        "Reason: "
-                        + st.session_state.corridor_reason[corridor_id]
-                    )
-
-                else:
-
-                    st.success("Corridor available for navigation.")
-
-            with col2:
-
-                if status == "OPEN":
-                    st.success("OPEN")
-                else:
-                    st.error("CLOSED")
-
-    st.divider()
-
-    st.markdown("### ⚙️ Demonstration Status Controls")
-
-    st.caption(
-        "These controls simulate authorized maintenance updates. "
-        "They are not connected to a real hospital."
-    )
-
-    selected_corridor = st.selectbox(
-        "Select Corridor",
-        [
-            c["id"] + " | " + c["from"] + " → " + c["to"]
-            for c in CORRIDORS
-        ]
-    )
-
-    selected_id = selected_corridor.split(" | ")[0]
-
-    new_status = st.selectbox(
-        "New Status",
-        ["OPEN", "CLOSED"]
-    )
-
-    reason = st.text_input(
-        "Reason for closure (if applicable)",
-        value="Maintenance work"
-    )
-
-    if st.button("UPDATE CORRIDOR STATUS"):
-
-        st.session_state.corridor_status[selected_id] = new_status
-
-        if new_status == "CLOSED":
-            st.session_state.corridor_reason[selected_id] = reason
-        else:
-            st.session_state.corridor_reason[selected_id] = ""
-
-        st.session_state.last_route = None
-
-        st.success(
-            f"{selected_id} updated to {new_status}. "
-            "Route planner will use the updated graph."
-        )
-
-        st.rerun()
-
-    if st.button("RESET DEMO CORRIDOR STATUSES"):
-
-        st.session_state.corridor_status = {
-            c["id"]: c["default"]
-            for c in CORRIDORS
-        }
-
-        st.session_state.corridor_reason = {
-            c["id"]: c["reason"]
-            for c in CORRIDORS
-        }
-
-        st.session_state.last_route = None
-
-        st.rerun()
-
-
-# ==================================================
-# 20. ALGORITHM LAB
-# ==================================================
-
-elif page == "AI Algorithm Lab":
-
-    st.subheader("🧠 A* vs Dijkstra Algorithm Lab")
-
-    st.write(
-        "Compare both algorithms using the same hospital graph."
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        start = st.selectbox(
-            "Starting Room",
-            list(ROOMS.keys()),
-            key="lab_start"
-        )
-
-    with col2:
-
-        goal = st.selectbox(
-            "Destination",
-            list(ROOMS.keys()),
-            index=2,
-            key="lab_goal"
-        )
-
-    if st.button("COMPARE ALGORITHMS", use_container_width=True):
-
-        if start == goal:
-
-            st.warning("Select two different rooms.")
-
-        else:
-
-            a = a_star_search(graph, start, goal)
-
-            d = dijkstra_search(graph, start, goal)
-
-            if a[0] and d[0]:
-
-                st.success("Algorithm comparison completed.")
+            else:
 
                 st.table({
+
                     "Performance": [
-                        "Route Distance",
-                        "Expanded Rooms",
-                        "Execution Time"
+                        "Total Distance",
+                        "Expanded Nodes",
+                        "Execution Time (ms)",
+                        "Route"
                     ],
 
                     "A* Search": [
-                        round(a[1], 3),
-                        a[2],
-                        round(a[3], 7)
+                        f"{a_distance:.2f}",
+                        a_expanded,
+                        f"{a_time:.4f}",
+                        " → ".join(a_path)
                     ],
 
                     "Dijkstra": [
-                        round(d[1], 3),
-                        d[2],
-                        round(d[3], 7)
+                        f"{d_distance:.2f}",
+                        d_expanded,
+                        f"{d_time:.4f}",
+                        " → ".join(d_path)
                     ]
+
                 })
 
-                st.markdown("### A* Selected Route")
+                st.subheader("A* Route")
 
-                st.write(" ➜ ".join(a[0]))
+                st.success(
+                    " → ".join(a_path)
+                )
 
-                st.markdown("### Dijkstra Selected Route")
+                st.subheader("Dijkstra Route")
 
-                st.write(" ➜ ".join(d[0]))
+                st.info(
+                    " → ".join(d_path)
+                )
+
+                st.pyplot(
+                    draw_hospital_map(
+                        graph,
+                        a_path
+                    ),
+                    use_container_width=True
+                )
 
                 st.caption(
-                    "Execution times vary between runs. "
-                    "Small sample graphs are not sufficient for "
-                    "a general speed-performance conclusion."
-                )
-
-            else:
-
-                st.error(
-                    "No available route exists for this comparison."
+                    "Execution times can vary between runs and are "
+                    "affected by the computer and software environment."
                 )
 
 
-# ==================================================
-# 21. ABOUT PROJECT
-# ==================================================
+# ==========================================
+# ABOUT PROJECT
+# ==========================================
 
 elif page == "About Project":
 
-    st.subheader("📘 About MediNav AI")
-
-    st.write("""
-    MediNav is a Smart Hospital Navigation System developed
-    as an Artificial Intelligence academic project.
-
-    The hospital is represented using a graph structure.
-    """)
-
-    st.markdown("### How the System Works")
+    st.title("ℹ️ About MediNav")
 
     st.markdown("""
-    1. Hospital rooms are represented as graph nodes.
-    2. Corridors are represented as graph edges.
-    3. Each corridor has an OPEN or CLOSED status.
-    4. Closed corridors are excluded from the graph.
-    5. A* or Dijkstra searches for an available shortest route.
-    6. The system displays the route and its visualization.
+    ### Smart Hospital Navigation System
+
+    MediNav is an AI-based hospital navigation prototype.
+    It helps users find routes between different hospital rooms.
+
+    ### Problem Statement
+
+    Large hospitals contain many rooms and corridors.
+    Visitors may find it difficult to locate departments.
+    Some corridors may become unavailable due to maintenance
+    or other temporary restrictions.
+
+    ### Proposed Solution
+
+    MediNav models the hospital as a graph.
+
+    - Rooms are represented as nodes.
+    - Corridors are represented as edges.
+    - Corridor weights represent travel distance.
+    - Closed corridors are excluded from route planning.
+
+    ### AI Algorithms
+
+    **1. A* Search**
+
+    A* uses the actual cost and a heuristic estimate
+    to guide the search toward the destination.
+
+    **2. Dijkstra Algorithm**
+
+    Dijkstra calculates the shortest path using
+    the accumulated distance from the starting room.
+
+    ### Main Features
+
+    - Hospital floor map
+    - Room directory
+    - Route calculation
+    - Closed corridor handling
+    - Alternative route finding
+    - Algorithm comparison
+
+    ### Technologies
+
+    - Python
+    - Streamlit
+    - NetworkX
+    - Matplotlib
+    - A* Search
+    - Dijkstra Algorithm
+
+    ### Project Course
+
+    AI232 — Introduction to Artificial Intelligence
+
+    Air University
     """)
 
-    st.markdown("### Algorithms")
-
-    with st.expander("A* Search"):
-
-        st.write("""
-        A* uses the actual path cost and a heuristic estimate
-        to guide the search towards the destination.
-
-        Formula:
-
-        f(n) = g(n) + h(n)
-        """)
-
-    with st.expander("Dijkstra Algorithm"):
-
-        st.write("""
-        Dijkstra calculates the shortest path using accumulated
-        distances from the starting node. It does not use
-        a heuristic estimate.
-        """)
-
-    st.warning("""
-    This is an academic prototype. Room locations and corridor
-    statuses are sample data, not verified hospital information.
-    Real-world use requires an approved floor plan and authorized
-    status data. Always follow hospital staff and official
-    emergency instructions.
-    """)
+    st.warning(
+        "This is an academic simulation using sample hospital rooms "
+        "and manually controlled corridor statuses. It is not connected "
+        "to a real hospital, live sensors, or emergency services."
+    )
 
 
-# ==================================================
-# 22. FOOTER
-# ==================================================
+# ==========================================
+# FOOTER
+# ==========================================
 
 st.divider()
 
-st.markdown("""
-<div style="text-align:center; padding:15px; color:#64748B;">
-    <h4 style="color:#30245C;">🏥 MEDINAV AI</h4>
-    Smart Hospital Navigation System
-    <br>
-    AI232 | Introduction to Artificial Intelligence
-    <br>
-    Academic Project Prototype
-</div>
-""", unsafe_allow_html=True)
+st.markdown(
+    """
+    <div style="text-align:center; color:#708090; padding:10px;">
+        <b>MediNav</b> | Smart Hospital Navigation System<br>
+        AI232 - Introduction to Artificial Intelligence<br>
+        Academic Project Prototype
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
 
 
 
