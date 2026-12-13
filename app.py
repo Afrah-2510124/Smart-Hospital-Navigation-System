@@ -675,169 +675,327 @@ elif page == "Hospital Simulation":
 # 14. FIND A ROUTE
 # =====================================================
 
+
+# =====================================================
+# 14. FIND A ROUTE - AI PATH SIMULATION
+# =====================================================
+
 elif page == "Find a Route":
 
-    st.title("🧭 AI Route Planning")
+    st.title("🧭 AI Hospital Path Simulation")
 
     st.write(
-        "Choose your starting room, destination, and search algorithm."
+        "Select your starting room and destination, "
+        "then run the simulation to find the best available path."
     )
 
-    c1, c2 = st.columns(2)
+    st.divider()
 
-    with c1:
+    # ROOM SELECTION
+
+    col1, col2 = st.columns(2)
+
+    with col1:
 
         start = st.selectbox(
-            "Starting Location",
+            "📍 Starting Location",
             list(ROOMS.keys()),
-            index=0
+            index=0,
+            key="path_start"
         )
 
-    with c2:
+    with col2:
 
         goal = st.selectbox(
-            "Destination",
+            "🎯 Destination",
             list(ROOMS.keys()),
-            index=5
+            index=5,
+            key="path_goal"
         )
 
-    algorithm = st.selectbox(
-        "AI Search Algorithm",
-        ["A* Search", "Dijkstra"]
+    st.divider()
+
+    # RUN BUTTON
+
+    st.markdown("### ⚡ Run AI Simulation")
+
+    run_simulation = st.button(
+        "▶ RUN SIMULATION",
+        use_container_width=True
     )
 
-    if st.button(
-        "GENERATE ROUTE",
-        use_container_width=True
-    ):
+    if run_simulation:
 
         if start == goal:
 
             st.warning(
-                "Please select different starting and destination rooms."
+                "Please select two different rooms."
             )
 
         else:
 
             graph = create_graph()
 
-            begin = time.perf_counter()
+            # -----------------------------------------
+            # FIND ALL POSSIBLE SIMPLE PATHS
+            # -----------------------------------------
 
-            if algorithm == "A* Search":
-
-                path, distance, expanded = astar(
-                    graph, start, goal
+            all_paths = list(
+                nx.all_simple_paths(
+                    nx.Graph([
+                        (c[1], c[2])
+                        for c in CORRIDORS
+                    ]),
+                    start,
+                    goal
                 )
+            )
+
+            valid_paths = []
+            rejected_paths = []
+
+            # -----------------------------------------
+            # CHECK EACH PATH
+            # -----------------------------------------
+
+            for path in all_paths:
+
+                total_distance = 0
+                path_corridors = []
+                closed_corridors = []
+
+                for i in range(len(path) - 1):
+
+                    room1 = path[i]
+                    room2 = path[i + 1]
+
+                    matching_corridor = None
+
+                    for corridor in CORRIDORS:
+
+                        cid, r1, r2, weight = corridor
+
+                        if (
+                            (r1 == room1 and r2 == room2)
+                            or
+                            (r1 == room2 and r2 == room1)
+                        ):
+
+                            matching_corridor = corridor
+                            break
+
+                    if matching_corridor:
+
+                        cid, r1, r2, weight = matching_corridor
+
+                        path_corridors.append(cid)
+
+                        if st.session_state.status[cid] == "CLOSED":
+
+                            closed_corridors.append(cid)
+
+                        else:
+
+                            total_distance += weight
+
+                if closed_corridors:
+
+                    rejected_paths.append({
+                        "path": path,
+                        "corridors": path_corridors,
+                        "closed": closed_corridors
+                    })
+
+                else:
+
+                    valid_paths.append({
+                        "path": path,
+                        "distance": total_distance,
+                        "corridors": path_corridors
+                    })
+
+            # -----------------------------------------
+            # SORT VALID PATHS
+            # -----------------------------------------
+
+            valid_paths.sort(
+                key=lambda item: item["distance"]
+            )
+
+            st.session_state.route_result = None
+
+            st.divider()
+
+            st.subheader("🔍 Simulation Results")
+
+            st.metric(
+                "Total Paths Examined",
+                len(all_paths)
+            )
+
+            result_col1, result_col2 = st.columns(2)
+
+            result_col1.metric(
+                "Valid Paths",
+                len(valid_paths)
+            )
+
+            result_col2.metric(
+                "Rejected Paths",
+                len(rejected_paths)
+            )
+
+            st.divider()
+
+            # -----------------------------------------
+            # SHOW REJECTED PATHS
+            # -----------------------------------------
+
+            st.subheader("❌ Rejected Paths")
+
+            if rejected_paths:
+
+                for index, item in enumerate(
+                    rejected_paths,
+                    start=1
+                ):
+
+                    path_text = " → ".join(item["path"])
+
+                    with st.expander(
+                        f"Rejected Path {index}: {path_text}"
+                    ):
+
+                        st.error(
+                            "This path is not available."
+                        )
+
+                        st.write(
+                            "**Closed Corridors:**"
+                        )
+
+                        for cid in item["closed"]:
+
+                            corridor_reason = (
+                                st.session_state.reason[cid]
+                            )
+
+                            st.error(
+                                f"{cid} — CLOSED: {corridor_reason}"
+                            )
 
             else:
 
-                path, distance, expanded = dijkstra(
-                    graph, start, goal
-                )
-
-            elapsed = (
-                time.perf_counter() - begin
-            ) * 1000
-
-            if path:
-
-                st.session_state.route_result = {
-                    "path": path,
-                    "distance": distance
-                }
-
                 st.success(
-                    "Alternative available route successfully generated!"
+                    "No paths were rejected."
                 )
 
-                m1, m2, m3 = st.columns(3)
+            st.divider()
 
-                m1.metric(
-                    "Route Distance",
-                    f"{distance:.2f}"
-                )
+            # -----------------------------------------
+            # SHOW VALID PATHS
+            # -----------------------------------------
 
-                m2.metric(
-                    "Rooms in Route",
-                    len(path)
-                )
+            st.subheader("✅ Available Paths")
 
-                m3.metric(
-                    "Expanded Nodes",
-                    expanded
-                )
+            if valid_paths:
+
+                for index, item in enumerate(
+                    valid_paths,
+                    start=1
+                ):
+
+                    path_text = " → ".join(item["path"])
+
+                    if index == 1:
+
+                        st.success(
+                            f"BEST PATH: {path_text}"
+                        )
+
+                        st.metric(
+                            "Best Route Distance",
+                            f"{item['distance']:.2f} units"
+                        )
+
+                        st.session_state.route_result = {
+                            "path": item["path"],
+                            "distance": item["distance"]
+                        }
+
+                    else:
+
+                        st.info(
+                            f"Alternative Path {index}: {path_text}"
+                        )
+
+                        st.caption(
+                            f"Distance: {item['distance']:.2f} units"
+                        )
+
+                # -------------------------------------
+                # BEST ROUTE VISUALIZATION
+                # -------------------------------------
+
+                best_path = valid_paths[0]["path"]
 
                 st.divider()
 
-                st.subheader("Recommended Navigation Path")
-
-                st.markdown(
-                    "### " + " ➜ ".join(path)
-                )
-
-                st.caption(
-                    f"Algorithm: {algorithm} | "
-                    f"Time: {elapsed:.4f} ms"
-                )
-
-                st.subheader("Visual Route Simulation")
+                st.subheader("🗺️ Best Path Visualization")
 
                 st.pyplot(
-                    draw_map(path),
+                    draw_map(best_path),
                     use_container_width=True
                 )
 
-                st.subheader("Navigation Instructions")
+                st.success(
+                    "AI selected the shortest available route."
+                )
 
-                for i, room in enumerate(path):
+                # -------------------------------------
+                # NAVIGATION DIRECTIONS
+                # -------------------------------------
+
+                st.subheader("📍 Navigation Instructions")
+
+                for i, room in enumerate(best_path):
 
                     if i == 0:
-                        st.info(f"START: {room}")
 
-                    elif i == len(path)-1:
-                        st.success(f"DESTINATION: {room}")
+                        st.info(
+                            f"START: {room}"
+                        )
+
+                    elif i == len(best_path) - 1:
+
+                        st.success(
+                            f"DESTINATION REACHED: {room}"
+                        )
 
                     else:
-                        previous = path[i-1]
 
-                        cid = graph[previous][room]["corridor"]
+                        previous_room = best_path[i - 1]
+
+                        cid = graph[
+                            previous_room
+                        ][room]["corridor"]
 
                         st.write(
-                            f"Step {i}: Move from {previous} "
-                            f"to {room} through {cid}."
+                            f"Step {i}: Go from "
+                            f"{previous_room} to {room} "
+                            f"using corridor {cid}."
                         )
-
-                st.divider()
-
-                st.subheader("Rejected Corridors")
-
-                found_closed = False
-
-                for corridor in CORRIDORS:
-
-                    cid, r1, r2, weight = corridor
-
-                    if st.session_state.status[cid] == "CLOSED":
-
-                        found_closed = True
-
-                        st.error(
-                            f"{cid}: {r1} → {r2} | "
-                            f"REJECTED: "
-                            f"{st.session_state.reason[cid]}"
-                        )
-
-                if not found_closed:
-
-                    st.success(
-                        "No closed corridors are currently reported."
-                    )
 
             else:
 
                 st.error(
-                    "No available path exists between these rooms."
+                    "No valid route is available between these rooms."
                 )
+
+                st.warning(
+                    "All possible paths contain one or more closed corridors."
+                )
+
 
 
 # =====================================================
