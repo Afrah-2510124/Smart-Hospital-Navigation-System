@@ -503,7 +503,7 @@ def draw_map(selected_path=None):
 st.sidebar.markdown(
     """
     <div style="text-align:center;padding:15px 0;">
-        <h1 style="color:white;">🏥 MediNav</h1>
+        <h1 style="color:white;">🏥 AI Based  Hospital Navigation System</h1>
         <p style="color:#B9D5DF;">
             AI Hospital Simulation
         </p>
