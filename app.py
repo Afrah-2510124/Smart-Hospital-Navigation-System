@@ -11,7 +11,7 @@ import time
 # =====================================================
 
 st.set_page_config(
-    page_title="MediNav AI Simulation",
+    page_title="AI Based Smart Hospital Navigation System",
     page_icon="🏥",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -1319,7 +1319,7 @@ elif page == "Project Information":
 st.markdown("""
 <hr>
 <div class="footer">
-    <b>MediNav AI Simulation</b><br>
+    <b>Ai based hospital navigation system</b><br>
     Smart Hospital Navigation System<br>
     AI232 | Air University | Academic Project
 </div>
